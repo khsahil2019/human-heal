@@ -94,6 +94,7 @@
   - Compiled production signed `.aab` for Google Play Store upload (version 1.1.0+10).
 - [x] **Task 9.4: Google Play Requirements Update (Target SDK 36 & Device Support)**
   - Updated `targetSdk = 36` to satisfy Google Play's mandatory API level 36 requirement.
-  - Set `minSdk = 21` (Android 5.0) to maintain support for the 1,862 older devices without dropping compatibility.
-  - Bumped version to `version: 1.1.1+11` (`versionCode = 11`, `versionName = "1.1.1"`).
-  - Built fresh signed release App Bundle: `build/app/outputs/bundle/release/app-release.aab` (45.7 MB).
+  - Bumped version to `version: 1.1.1+11` and resolved Play Console Target SDK 35 blocker.
+- [x] **Task 9.5: Production Release Version 12 (1.1.2)**
+  - Explicitly configured `minSdk = 21` (API 21+) to preserve legacy device compatibility.
+  - Built fresh signed release App Bundle: `build/app/outputs/bundle/release/app-release.aab` (version 1.1.2+12).
