@@ -10,6 +10,7 @@ class WalletController extends GetxController {
   var balance = 0.0.obs;
   var transactions = <TransactionModel>[].obs;
   var errorMessage = ''.obs;
+  var addWalletError = ''.obs;
 
   @override
   void onInit() {
@@ -57,6 +58,7 @@ class WalletController extends GetxController {
     balance.value = 0.0;
     transactions.clear();
     errorMessage.value = '';
+    addWalletError.value = '';
     isLoading.value = false;
   }
 
@@ -130,10 +132,11 @@ class WalletController extends GetxController {
     required double amount,
   }) async {
     try {
+      addWalletError.value = '';
       log("🔹 Adding money to wallet: $amount");
       final user = await UserStorage.getUser();
       if (user == null || user.id == null) {
-        errorMessage.value = 'User not logged in';
+        addWalletError.value = 'User not logged in';
         log("❌ User not logged in");
         return false;
       }
@@ -157,13 +160,13 @@ class WalletController extends GetxController {
         log("✅ Money added successfully to wallet");
         return true;
       } else {
-        errorMessage.value =
+        addWalletError.value =
             response['message']?.toString() ?? 'Failed to add money';
         log("❌ Failed to add money: ${response['message']}");
         return false;
       }
     } catch (e, st) {
-      errorMessage.value = 'Failed to add money: $e';
+      addWalletError.value = 'Failed to add money: $e';
       log("❌ Error in addMoneyToWallet: $e");
       log("$st");
       return false;

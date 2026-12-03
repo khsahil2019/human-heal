@@ -304,13 +304,23 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
           Navigator.pop(context);
         }
       } else {
+        final serverErr = _walletController.addWalletError.value.isNotEmpty
+            ? _walletController.addWalletError.value
+            : "Backend rejected wallet credit after payment.";
         CustomSnackbar.show(
-          title: "⚠️ Wallet Update Failed",
-          message: _walletController.errorMessage.value.isNotEmpty
-              ? _walletController.errorMessage.value
-              : "Backend rejected payment update.",
+          title: "Wallet Update Failed",
+          message: serverErr,
           isError: true,
         );
+        if (mounted) {
+          await showThemedMessageDialog(
+            context,
+            title: "Wallet Credit Failed",
+            message:
+                "$serverErr\n\nPayment ID: ${response.paymentId}\nOrder ID: ${response.orderId}\n\nPlease share these IDs with support so your wallet can be updated.",
+            isError: true,
+          );
+        }
       }
     } catch (e) {
       log("❌ Error sending payment to backend: $e");
