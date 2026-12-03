@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/data/models/user_model.dart';
 import 'package:human_heal/app/services/api_service.dart';
@@ -27,8 +26,7 @@ class PasswordController extends GetxController {
       safeSnackbar(
         title,
         message,
-        backgroundColor: isError ? Colors.red.shade400 : Colors.green.shade600,
-        colorText: Colors.white,
+        isError: isError,
       );
       Future.delayed(const Duration(seconds: 2), () {
         isSnackbarActive.value = false;

@@ -144,7 +144,45 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 5),
+                if (authController.loginError.value.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: appColor.errorColor.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: appColor.errorColor.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: appColor.errorColor,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            authController.loginError.value,
+                            style: const TextStyle(
+                              color: appColor.errorColor,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ] else
+                  const SizedBox(height: 5),
 
                 // Login Button
                 SizedBox(
@@ -153,6 +191,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: authController.isLoading.value
                         ? null
                         : () {
+                            authController.loginError.value = '';
                             if (_formKey.currentState?.validate() ?? false) {
                               authController.login();
                             }

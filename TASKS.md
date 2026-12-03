@@ -98,3 +98,17 @@
 - [x] **Task 9.5: Production Release Version 12 (1.1.2)**
   - Explicitly configured `minSdk = 21` (API 21+) to preserve legacy device compatibility.
   - Built fresh signed release App Bundle: `build/app/outputs/bundle/release/app-release.aab` (version 1.1.2+12).
+
+## 10. Wallet / Razorpay & Appointment Booking Fixes
+- [x] **Task 10.1: Live API Verification for Wallet & Appointment Flows**
+  - Verified `GET /get-payment-keys` returns `key_id` (`rzp_live_...`) with empty `secret_key`.
+  - Identified backend bug in `POST /create-order`: returning internal receipt ID (`HL...`) as `order_id` instead of a Razorpay Order ID (`order_...`) and leaking `secret_key` in the response payload (root cause of Razorpay Checkout `"Uh! oh! Something went wrong"`).
+  - Verified `POST /book-an-appointment` and `POST /confirm-appointment` (`"You have low balance ."` when wallet balance < fee, and `appointment-list` omits `doctor_detail.fees`).
+- [x] **Task 10.2: Flutter Wallet, Razorpay & Appointment Booking Hardening**
+  - Added `AmountHelper` (`lib/app/utils/amount_helper.dart`) to preserve decimals when parsing `"Rs.999"` / `"₹..."`, round paise cleanly, and validate `order_` Razorpay Order IDs.
+  - Hardened `AddAmountScreen`: added processing state/spinner, prefill fallback for empty strings, payment key retry, `order_` validation, and `WalletController.addMoneyToWallet` reuse.
+  - Updated `AndroidManifest.xml` (UPI `<queries>`) and `proguard-rules.pro` (complete Razorpay ProGuard keep rules).
+  - Hardened `DoctorListScreen`, `BookAppointmentScreen`, `AppointmentTab`, `HomeTab`, `OrderListScreen`, and `session_helper.dart`: live server wallet refresh before booking (preventing orphaned `pending` appointments and stale balances), immediate post-booking balance/list sync, actionable Insufficient Balance dialog (`wallet_dialog_helper.dart`), null-safe `AppointmentModel`, and full controller reset on logout.
+- [ ] **Backend Action Required (`Api.php -> createOrder` & `appointmentList`)**:
+  - Update `POST /create-order` on Hostinger to call Razorpay Orders API (`https://api.razorpay.com/v1/orders`) with `HL...` as `receipt`, save & return Razorpay's `order_...` as `order_id`, and remove `secret_key` from the JSON response.
+  - Optionally include `fees` inside `doctor_detail` in `POST /appointment-list` so `Retry Payment` on pending appointments passes the real consultation fee.

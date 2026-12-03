@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/controllers/referral_controller.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
 import 'package:human_heal/app/widgets/app_text_field.dart'; // Import your custom text field
 
 class ReferralScreen extends StatefulWidget {
@@ -38,7 +39,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
   void _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedDoctorId == null) {
-      Get.snackbar('Error', 'Please select a doctor');
+      safeSnackbar('Error', 'Please select a doctor', isError: true);
       return;
     }
 

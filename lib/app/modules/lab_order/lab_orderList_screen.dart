@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/controllers/lab_order_controller.dart';
 import 'package:human_heal/app/controllers/lab_test_controller.dart';
+import 'package:human_heal/app/controllers/wallet_controller.dart';
 import 'package:human_heal/app/modules/lab_order/lab_orderDetail_screen.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/amount_helper.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
+import 'package:human_heal/app/utils/wallet_dialog_helper.dart';
 
 class OrderListScreen extends StatefulWidget {
   const OrderListScreen({super.key});
@@ -13,10 +17,13 @@ class OrderListScreen extends StatefulWidget {
 }
 
 class _OrderListScreenState extends State<OrderListScreen> {
-  final OrderListController orderListController = Get.put(
-    OrderListController(),
-    permanent: true,
-  );
+  final OrderListController orderListController =
+      Get.isRegistered<OrderListController>()
+          ? Get.find<OrderListController>()
+          : Get.put(OrderListController());
+  final WalletController walletController = Get.isRegistered<WalletController>()
+      ? Get.find<WalletController>()
+      : Get.put(WalletController());
 
   String selectedStatus = '';
 
@@ -146,7 +153,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
                   : ListView.builder(
                       padding: const EdgeInsets.all(16),
                       itemCount: filteredOrders.length,
-                      itemBuilder: (context, index) {
+                      itemBuilder: (_, index) {
                         final order = filteredOrders[index];
                         final user = order.userDetail;
                         final labTest = order.labTestDetail;
@@ -296,26 +303,52 @@ class _OrderListScreenState extends State<OrderListScreen> {
                                                   ),
                                                 ),
                                                 onPressed: () async {
-                                                  // retry payment using order_id
-                                                  final success =
-                                                      await Get.find<
+                                                  final price =
+                                                      AmountHelper.parse(
+                                                        order
+                                                            .labTestDetail
+                                                            .price,
+                                                      );
+                                                  final walletBal =
+                                                      await walletController
+                                                          .refreshBalance();
+                                                  if (price > 0 &&
+                                                      walletBal < price) {
+                                                    if (!mounted) return;
+                                                    await showInsufficientBalanceDialog(
+                                                      context,
+                                                      walletBalance: walletBal,
+                                                      requiredAmount: price,
+                                                    );
+                                                    return;
+                                                  }
+
+                                                  final labController =
+                                                      Get.isRegistered<
                                                             LabTestController
                                                           >()
+                                                      ? Get.find<
+                                                          LabTestController
+                                                        >()
+                                                      : Get.put(
+                                                          LabTestController(),
+                                                        );
+                                                  final success =
+                                                      await labController
                                                           .confirmOrder(
                                                             orderId: order.id
                                                                 .toString(),
                                                             amount:
-                                                                (double.tryParse(
-                                                                          order
-                                                                              .labTestDetail
-                                                                              .price,
-                                                                        ) ??
-                                                                        0)
-                                                                    .toString(), // ✅ safe conversion
+                                                                AmountHelper.formatForApi(
+                                                                  price,
+                                                                ),
                                                           );
 
+                                                  await walletController
+                                                      .fetchWalletData();
+
                                                   if (success) {
-                                                    Get.snackbar(
+                                                    safeSnackbar(
                                                       "Payment",
                                                       "Payment confirmed successfully",
                                                       backgroundColor:
@@ -325,9 +358,16 @@ class _OrderListScreenState extends State<OrderListScreen> {
                                                     orderListController
                                                         .fetchOrders(); // refresh list
                                                   } else {
-                                                    Get.snackbar(
+                                                    safeSnackbar(
                                                       "Payment",
-                                                      "Retry failed. Please try again",
+                                                      labController
+                                                              .errorMessage
+                                                              .value
+                                                              .isNotEmpty
+                                                          ? labController
+                                                                .errorMessage
+                                                                .value
+                                                          : "Retry failed. Please try again",
                                                       backgroundColor:
                                                           Colors.red,
                                                       colorText: Colors.white,

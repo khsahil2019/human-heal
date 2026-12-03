@@ -4,6 +4,7 @@ import 'package:human_heal/app/theme/color/appcolor.dart';
 import 'package:human_heal/app/modules/auth/otp_screen.dart';
 import 'package:human_heal/app/widgets/app_text_field.dart';
 import 'package:human_heal/app/controllers/password_controller.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
 import 'package:flutter/services.dart';
 
 class ForgetPasswordScreen extends StatelessWidget {
@@ -109,10 +110,10 @@ class ForgetPasswordScreen extends StatelessWidget {
 
                                 // Basic validation: not empty and 10 digits
                                 if (mobile.isEmpty) {
-                                  Get.snackbar(
+                                  safeSnackbar(
                                     "Error",
                                     "Mobile number cannot be empty",
-                                    snackPosition: SnackPosition.BOTTOM,
+                                    isError: true,
                                   );
                                   return;
                                 }
@@ -120,10 +121,10 @@ class ForgetPasswordScreen extends StatelessWidget {
                                 // Only digits allowed, length 10 (adjust if you support country code)
                                 final digitsOnly = RegExp(r'^\d{10}$');
                                 if (!digitsOnly.hasMatch(mobile)) {
-                                  Get.snackbar(
+                                  safeSnackbar(
                                     "Error",
                                     "Please enter a valid 10-digit mobile number",
-                                    snackPosition: SnackPosition.BOTTOM,
+                                    isError: true,
                                   );
                                   return;
                                 }
@@ -136,10 +137,10 @@ class ForgetPasswordScreen extends StatelessWidget {
                                     .errorMessage
                                     .value
                                     .isNotEmpty) {
-                                  Get.snackbar(
+                                  safeSnackbar(
                                     "Error",
                                     passwordController.errorMessage.value,
-                                    snackPosition: SnackPosition.BOTTOM,
+                                    isError: true,
                                   );
                                 } else if (passwordController
                                     .successMessage

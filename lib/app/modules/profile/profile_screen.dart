@@ -4,14 +4,11 @@ import 'package:get/get.dart';
 import 'package:human_heal/app/controllers/main_controller.dart';
 import 'package:human_heal/app/controllers/profile_controller.dart';
 import 'package:human_heal/app/modules/auth/change_passpword_screen.dart';
-import 'package:human_heal/app/modules/lab_order/lab_orderList_screen.dart';
-
 import 'package:human_heal/app/modules/profile/delete_account_screen.dart';
 import 'package:human_heal/app/modules/profile/edit_screen.dart';
-
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
@@ -212,13 +209,10 @@ class ProfileTab extends StatelessWidget {
                                 Clipboard.setData(
                                   ClipboardData(text: user.usercode!),
                                 );
-                                Get.snackbar(
+                                safeSnackbar(
                                   "Copied",
                                   "Referral code ${user.usercode} copied to clipboard",
-                                  snackPosition: SnackPosition.BOTTOM,
-                                  backgroundColor: Colors.green,
-                                  colorText: Colors.white,
-                                  margin: const EdgeInsets.all(8),
+                                  isError: false,
                                 );
                               }
                             },

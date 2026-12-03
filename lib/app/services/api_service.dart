@@ -4,7 +4,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:human_heal/app/data/constants.dart';
 import 'package:human_heal/app/routes/app_routes.dart';
-import 'package:human_heal/app/services/user_storage.dart';
+import 'package:human_heal/app/services/session_helper.dart';
 import 'package:human_heal/app/utils/snackbar_helper.dart';
 
 import 'token_storage.dart';
@@ -104,8 +104,7 @@ class ApiService {
     if (response.statusCode == 401) {
       // 🔥 User unauthorized -> auto logout safely
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await TokenStorage.clearToken();
-        await UserStorage.clearUser();
+        await clearSessionData();
         safeSnackbar(
           "Session Expired",
           "Your session expired. Please log in again.",
@@ -154,13 +153,12 @@ class ApiService {
         errStr.contains('socketexception') ||
         errStr.contains('connection refused') ||
         errStr.contains('network is unreachable')) {
-      message =
-          'Server unreachable (${AppConstants.baseUrl}). Please verify internet connection or backend URL.';
+      message = 'No internet connection or server is currently unreachable.';
     } else if (errStr.contains('timeoutexception') ||
         errStr.contains('timed out')) {
-      message = 'Request to $endpoint timed out. Server is taking too long.';
+      message = 'Request timed out. Please try again.';
     } else if (e is FormatException) {
-      message = 'Invalid server response format.';
+      message = 'Invalid response received from server.';
     }
 
     return {

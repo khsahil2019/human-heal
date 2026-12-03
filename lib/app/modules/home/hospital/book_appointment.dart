@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:human_heal/app/controllers/appointment_controller.dart';
+import 'package:human_heal/app/controllers/wallet_controller.dart';
 import 'package:human_heal/app/modules/home/hospital/appointmentSuccess.dart';
+import 'package:human_heal/app/utils/amount_helper.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
+import 'package:human_heal/app/utils/wallet_dialog_helper.dart';
 import 'package:intl/intl.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
 
@@ -28,7 +33,12 @@ class BookAppointmentScreen extends StatefulWidget {
 
 class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
   final _formKey = GlobalKey<FormState>();
-  final DoctorController doctorController = Get.find();
+  final DoctorController doctorController = Get.isRegistered<DoctorController>()
+      ? Get.find<DoctorController>()
+      : Get.put(DoctorController());
+  final WalletController walletController = Get.isRegistered<WalletController>()
+      ? Get.find<WalletController>()
+      : Get.put(WalletController());
 
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -98,6 +108,20 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
     });
 
     try {
+      final fee = AmountHelper.parse(widget.doctorFees);
+      final walletBal = await walletController.refreshBalance();
+
+      if (walletBal < fee) {
+        if (mounted) {
+          await showInsufficientBalanceDialog(
+            context,
+            walletBalance: walletBal,
+            requiredAmount: fee,
+          );
+        }
+        return;
+      }
+
       // Call book appointment API
       final bookResponse = await doctorController.bookAppointment(
         hospitalId: widget.hospitalId,
@@ -110,21 +134,20 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
       );
 
       if (bookResponse['status']?.toString() == '1') {
-        // Appointment booked successfully, now confirm
         final appointmentId =
-            int.tryParse(bookResponse['appointment_id'].toString()) ?? 0;
-
-        // Parse fees amount (remove Rs and commas)
-        final feeStr = widget.doctorFees.replaceAll(RegExp(r'[₹Rs., ]'), '');
-        final fee = double.tryParse(feeStr) ?? 0.0;
+            int.tryParse(bookResponse['appointment_id']?.toString() ?? '') ?? 0;
 
         final confirmResponse = await doctorController.confirmAppointment(
           appointmentId: appointmentId,
           amount: fee,
         );
 
+        await walletController.fetchWalletData();
+        if (Get.isRegistered<AppointmentController>()) {
+          Get.find<AppointmentController>().fetchAppointments();
+        }
+
         if (confirmResponse['status']?.toString() == '1') {
-          // Success - navigate to success screen
           if (mounted) {
             Navigator.pushReplacement(
               context,
@@ -134,37 +157,39 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
             );
           }
         } else {
-          // Confirmation failed (maybe already confirmed)
-          Get.snackbar(
-            "Confirmation Error",
-            confirmResponse['message'] ?? 'Failed to confirm appointment',
-            snackPosition: SnackPosition.BOTTOM,
-            // backgroundColor: Colors.red.withOpacity(0.8),
-            // colorText: Colors.white,
-            margin: const EdgeInsets.all(16),
-            duration: const Duration(seconds: 3),
-          );
+          final msg =
+              confirmResponse['message']?.toString() ??
+              'Failed to confirm appointment';
+          if (msg.toLowerCase().contains('balance') && mounted) {
+            await showInsufficientBalanceDialog(
+              context,
+              walletBalance: walletController.balance.value,
+              requiredAmount: fee,
+              serverMessage: msg,
+            );
+          } else {
+            safeSnackbar(
+              "Confirmation Error",
+              msg,
+              backgroundColor: Colors.red.withOpacity(0.8),
+              colorText: Colors.white,
+            );
+          }
         }
       } else {
-        Get.snackbar(
+        safeSnackbar(
           "Booking Failed",
-          bookResponse['message'] ?? 'Failed to book appointment',
-          snackPosition: SnackPosition.BOTTOM,
+          bookResponse['message']?.toString() ?? 'Failed to book appointment',
           backgroundColor: Colors.red.withOpacity(0.8),
           colorText: Colors.white,
-          margin: const EdgeInsets.all(16),
-          duration: const Duration(seconds: 3),
         );
       }
     } catch (e) {
-      Get.snackbar(
+      safeSnackbar(
         "Error",
         e.toString(),
-        snackPosition: SnackPosition.BOTTOM,
         backgroundColor: Colors.red.withOpacity(0.8),
         colorText: Colors.white,
-        margin: const EdgeInsets.all(16),
-        duration: const Duration(seconds: 3),
       );
     } finally {
       if (mounted) {

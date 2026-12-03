@@ -2,14 +2,16 @@ import 'dart:convert';
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:human_heal/app/controllers/wallet_controller.dart';
 import 'package:human_heal/app/data/constants.dart';
 import 'package:human_heal/app/services/token_storage.dart';
-import 'package:human_heal/app/theme/color/appcolor.dart';
-import 'package:human_heal/app/widgets/custom_snackbar.dart';
-import 'package:razorpay_flutter/razorpay_flutter.dart';
-import 'package:http/http.dart' as http;
-import 'package:human_heal/app/controllers/wallet_controller.dart';
 import 'package:human_heal/app/services/user_storage.dart';
+import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/amount_helper.dart';
+import 'package:human_heal/app/utils/wallet_dialog_helper.dart';
+import 'package:human_heal/app/widgets/custom_snackbar.dart';
+import 'package:http/http.dart' as http;
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 
 class AddAmountScreen extends StatefulWidget {
   const AddAmountScreen({super.key});
@@ -21,16 +23,21 @@ class AddAmountScreen extends StatefulWidget {
 class _AddAmountScreenState extends State<AddAmountScreen> {
   final TextEditingController _amountController = TextEditingController();
   late Razorpay _razorpay;
-  final WalletController _walletController = Get.put(WalletController());
+  late final WalletController _walletController;
 
   String? razorpayKeyId;
   String? _currentOrderId;
-  String? _currency = 'INR';
+  String _currency = 'INR';
+  double? _pendingAmount;
+  bool _isProcessing = false;
   final List<int> _presetAmounts = [50, 100, 200, 500, 1000];
 
   @override
   void initState() {
     super.initState();
+    _walletController = Get.isRegistered<WalletController>()
+        ? Get.find<WalletController>()
+        : Get.put(WalletController());
     _razorpay = Razorpay();
     _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
     _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
@@ -44,34 +51,42 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
 
       log("🟡 [Step 1] Fetching Razorpay Keys...");
 
-      final response = await http.get(
-        Uri.parse("${AppConstants.baseUrl}/get-payment-keys"),
-        headers: {
-          if (token.isNotEmpty) "Authorization": "Bearer $token",
-          "Accept": "application/json",
-        },
-      );
+      final response = await http
+          .get(
+            Uri.parse("${AppConstants.baseUrl}/get-payment-keys"),
+            headers: {
+              if (token.isNotEmpty) "Authorization": "Bearer $token",
+              "Accept": "application/json",
+            },
+          )
+          .timeout(const Duration(seconds: 15));
 
       log("🟡 Payment Key Response: ${response.body}");
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        if (data['status']?.toString() == "1" && data['key_id'] != null) {
-          setState(() {
-            razorpayKeyId = data['key_id'];
-          });
+        final keyId = data['key_id']?.toString().trim() ?? '';
+        if (data['status']?.toString() == "1" && keyId.isNotEmpty) {
+          if (mounted) {
+            setState(() {
+              razorpayKeyId = keyId;
+            });
+          } else {
+            razorpayKeyId = keyId;
+          }
           log("✅ Razorpay Key Loaded: $razorpayKeyId");
         } else {
           CustomSnackbar.show(
             title: "⚠️ Razorpay Key Error",
-            message: data['message'] ?? "Key missing in response",
+            message:
+                data['message']?.toString() ?? "Payment key missing in response",
             isError: true,
           );
         }
       } else {
         CustomSnackbar.show(
           title: "⚠️ Server Error",
-          message: "Status Code: ${response.statusCode}",
+          message: "Failed to load payment key (${response.statusCode})",
           isError: true,
         );
       }
@@ -79,7 +94,7 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
       log("❌ Error fetching payment keys: $e");
       CustomSnackbar.show(
         title: "⚠️ Fetch Key Exception",
-        message: e.toString(),
+        message: "Unable to connect to payment server.",
         isError: true,
       );
     }
@@ -97,21 +112,13 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
   }
 
   Future<void> _proceedToPayment() async {
-    final amountText = _amountController.text.trim();
-    final double? amount = double.tryParse(amountText);
+    if (_isProcessing) return;
+
+    final double amount = AmountHelper.parse(_amountController.text);
 
     log("🟡 [Step 2] Proceeding to payment with amount: $amount");
 
-    if (razorpayKeyId == null) {
-      CustomSnackbar.show(
-        title: "⚠️ Payment Key Missing",
-        message: "Please fetch Razorpay key again.",
-        isError: true,
-      );
-      return;
-    }
-
-    if (amount == null || amount <= 0) {
+    if (amount <= 0) {
       CustomSnackbar.show(
         title: "⚠️ Invalid Amount",
         message: "Enter a valid amount greater than 0.",
@@ -120,42 +127,109 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
       return;
     }
 
+    setState(() => _isProcessing = true);
+
     try {
+      if (razorpayKeyId == null || razorpayKeyId!.isEmpty) {
+        await _fetchPaymentKeys();
+      }
+
+      if (razorpayKeyId == null || razorpayKeyId!.isEmpty) {
+        CustomSnackbar.show(
+          title: "⚠️ Payment Key Missing",
+          message: "Unable to load Razorpay key. Please try again.",
+          isError: true,
+        );
+        return;
+      }
+
       final user = await UserStorage.getUser();
       final userId = user?.id?.toString() ?? '';
       final token = await TokenStorage.getToken() ?? '';
 
+      if (userId.isEmpty) {
+        CustomSnackbar.show(
+          title: "⚠️ Session Error",
+          message: "User not logged in. Please login again.",
+          isError: true,
+        );
+        return;
+      }
+
       log("🟡 [Step 3] Creating Razorpay Order on backend...");
-      final response = await http.post(
-        Uri.parse("${AppConstants.baseUrl}/create-order"),
-        headers: {
-          if (token.isNotEmpty) "Authorization": "Bearer $token",
-          "Accept": "application/json",
-        },
-        body: {"user_id": userId, "amount": amount.toString()},
-      );
+      final response = await http
+          .post(
+            Uri.parse("${AppConstants.baseUrl}/create-order"),
+            headers: {
+              if (token.isNotEmpty) "Authorization": "Bearer $token",
+              "Accept": "application/json",
+            },
+            body: {
+              "user_id": userId,
+              "amount": AmountHelper.formatForApi(amount),
+            },
+          )
+          .timeout(const Duration(seconds: 15));
 
       log("🟡 Backend Order Response: ${response.body}");
+
+      if (response.statusCode != 200) {
+        CustomSnackbar.show(
+          title: "⚠️ Order Creation Failed",
+          message: "Server error (${response.statusCode})",
+          isError: true,
+        );
+        return;
+      }
+
       final orderData = json.decode(response.body);
 
-      if (orderData['status']?.toString() == "1" && orderData['order_id'] != null) {
-        _currentOrderId = orderData['order_id'];
-        _currency = orderData['currency'] ?? 'INR';
-        final keyId = orderData['key_id'] ?? razorpayKeyId;
+      if (orderData['status']?.toString() == "1" &&
+          orderData['order_id'] != null) {
+        _currentOrderId = orderData['order_id']?.toString().trim();
+        _currency = (orderData['currency']?.toString().trim().isNotEmpty == true)
+            ? orderData['currency'].toString().trim()
+            : 'INR';
+        final keyId =
+            (orderData['key_id']?.toString().trim().isNotEmpty == true)
+                ? orderData['key_id'].toString().trim()
+                : razorpayKeyId!;
 
+        if (!AmountHelper.isValidRazorpayOrderId(_currentOrderId)) {
+          log("❌ Invalid Razorpay order_id from server: $_currentOrderId");
+          const msg =
+              "Online payment cannot start because the server did not return a valid Razorpay Order ID. Please try again later or contact support.";
+          CustomSnackbar.show(
+            title: "Payment Temporarily Unavailable",
+            message: msg,
+            isError: true,
+            duration: const Duration(seconds: 4),
+          );
+          if (mounted) {
+            await showThemedMessageDialog(
+              context,
+              title: "Payment Setup Issue",
+              message: msg,
+              isError: true,
+            );
+          }
+          return;
+        }
+
+        _pendingAmount = amount;
         log("✅ Order Created. ID: $_currentOrderId, Currency: $_currency");
-        // Fetch actual user details
-        final userEmail = user?.email ?? 'noemail@example.com';
-        final userPhone = user?.mobile ?? '9999999999';
 
-        log(
-          "📱 Using User Contact Details -> Email: $userEmail | Phone: $userPhone",
-        );
+        final rawEmail = (user?.email ?? '').trim();
+        final rawPhone = (user?.mobile ?? '').trim();
+        final userEmail =
+            rawEmail.isNotEmpty ? rawEmail : 'support@humanhealhealthcare.com';
+        final userPhone = rawPhone.isNotEmpty ? rawPhone : '9999999999';
+
         final options = {
           'key': keyId,
-          'amount': (amount * 100).toInt(),
+          'amount': AmountHelper.toPaise(amount),
           'name': 'Human Heal',
-          'description': 'Wallet Top-up ₹$amount',
+          'description': 'Wallet Top-up ₹${AmountHelper.formatForApi(amount)}',
           'order_id': _currentOrderId,
           'currency': _currency,
           'timeout': 120,
@@ -167,7 +241,8 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
       } else {
         CustomSnackbar.show(
           title: "⚠️ Order Creation Failed",
-          message: orderData['message'] ?? "Invalid order_id response.",
+          message:
+              orderData['message']?.toString() ?? "Invalid order_id response.",
           isError: true,
         );
       }
@@ -178,10 +253,14 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
         message: e.toString(),
         isError: true,
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isProcessing = false);
+      }
     }
   }
 
-  void _handlePaymentSuccess(PaymentSuccessResponse response) async {
+  Future<void> _handlePaymentSuccess(PaymentSuccessResponse response) async {
     log("✅ [Step 5] Payment Success Response received from Razorpay");
     log(
       "orderId: ${response.orderId}, paymentId: ${response.paymentId}, signature: ${response.signature}",
@@ -193,51 +272,43 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
       CustomSnackbar.show(
         title: "⚠️ Razorpay Response Error",
         message:
-            "Missing one or more required fields (orderId/paymentId/signature).",
+            "Missing required payment verification fields (orderId/paymentId/signature).",
         isError: true,
       );
       return;
     }
 
+    if (mounted) {
+      setState(() => _isProcessing = true);
+    }
+
     try {
-      final user = await UserStorage.getUser();
-      final token = await TokenStorage.getToken() ?? '';
-      final amount = _amountController.text.trim();
+      final paidAmount =
+          _pendingAmount ?? AmountHelper.parse(_amountController.text);
 
-      final body = {
-        "user_id": user?.id?.toString() ?? "",
-        "amount": amount,
-        "order_id": response.orderId!,
-        "payment_id": response.paymentId!,
-        "signature": response.signature!,
-      };
-
-      log("🟡 [Step 6] Sending payment verification to backend: $body");
-
-      final res = await http.post(
-        Uri.parse("${AppConstants.baseUrl}/add-wallet"),
-        headers: {
-          if (token.isNotEmpty) "Authorization": "Bearer $token",
-          "Accept": "application/json",
-        },
-        body: body,
+      final success = await _walletController.addMoneyToWallet(
+        orderId: response.orderId!,
+        paymentId: response.paymentId!,
+        signature: response.signature!,
+        amount: paidAmount,
       );
 
-      log("🟢 [Step 7] Backend add-wallet response: ${res.body}");
-      final data = json.decode(res.body);
-
-      if (data['status']?.toString() == "1") {
+      if (success) {
         CustomSnackbar.show(
           title: "✅ Wallet Updated",
-          message: data['message'] ?? "₹$amount added successfully!",
+          message:
+              "₹${AmountHelper.formatForApi(paidAmount)} added successfully!",
           isError: false,
         );
-        await _walletController.fetchWalletData();
-        Navigator.pop(context);
+        if (mounted) {
+          Navigator.pop(context);
+        }
       } else {
         CustomSnackbar.show(
           title: "⚠️ Wallet Update Failed",
-          message: data['message'] ?? "Backend rejected payment update.",
+          message: _walletController.errorMessage.value.isNotEmpty
+              ? _walletController.errorMessage.value
+              : "Backend rejected payment update.",
           isError: true,
         );
       }
@@ -248,6 +319,10 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
         message: e.toString(),
         isError: true,
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isProcessing = false);
+      }
     }
   }
 
@@ -257,7 +332,7 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     );
     CustomSnackbar.show(
       title: "❌ Payment Failed",
-      message: "Code: ${response.code}\n${response.message}",
+      message: "Code: ${response.code}\n${response.message ?? 'Payment cancelled'}",
       isError: true,
     );
   }
@@ -296,8 +371,9 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
             const SizedBox(height: 20),
             TextField(
               controller: _amountController,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
               cursorColor: Colors.green,
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: "💰 Enter custom amount (₹)",
                 prefixIcon: const Icon(Icons.currency_rupee),
@@ -357,7 +433,7 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
         padding: const EdgeInsets.all(20),
         color: Colors.white,
         child: ElevatedButton(
-          onPressed: _proceedToPayment,
+          onPressed: _isProcessing ? null : _proceedToPayment,
           style: ElevatedButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 16),
             shape: RoundedRectangleBorder(
@@ -365,25 +441,34 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
             ),
             backgroundColor: appColor.buttonColor,
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 22,
-                color: Colors.white,
-              ),
-              SizedBox(width: 10),
-              Text(
-                "Proceed to Pay",
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
+          child: _isProcessing
+              ? const SizedBox(
+                  height: 22,
+                  width: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Colors.white,
+                  ),
+                )
+              : const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 22,
+                      color: Colors.white,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      "Proceed to Pay",
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );

@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
 
 class CustomSnackbar {
   static void show({
@@ -9,27 +8,12 @@ class CustomSnackbar {
     bool isError = false,
     Duration duration = const Duration(seconds: 3),
   }) {
-    Get.rawSnackbar(
-      titleText: Text(
-        title,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-          fontSize: 16,
-        ),
-      ),
-      messageText: Text(
-        message,
-        style: const TextStyle(color: Colors.white, fontSize: 14),
-      ),
+    safeSnackbar(
+      title,
+      message,
       snackPosition: SnackPosition.BOTTOM,
-      backgroundColor: isError ? Colors.redAccent : appColor.primaryColor,
-      margin: const EdgeInsets.all(12),
-      borderRadius: 10,
+      isError: isError,
       duration: duration,
-      animationDuration: const Duration(milliseconds: 300),
-      overlayBlur: 0.0,
-      snackStyle: SnackStyle.FLOATING,
     );
   }
 }

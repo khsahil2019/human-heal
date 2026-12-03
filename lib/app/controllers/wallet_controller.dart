@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:human_heal/app/data/models/wallet_model.dart';
 import 'package:human_heal/app/services/api_service.dart';
 import 'package:human_heal/app/services/user_storage.dart';
+import 'package:human_heal/app/utils/amount_helper.dart';
 
 class WalletController extends GetxController {
   var isLoading = false.obs;
@@ -51,6 +52,24 @@ class WalletController extends GetxController {
     }
   }
 
+  /// Resets in-memory wallet state (used on logout or account switch).
+  void clearData() {
+    balance.value = 0.0;
+    transactions.clear();
+    errorMessage.value = '';
+    isLoading.value = false;
+  }
+
+  /// Fetches the latest wallet balance from the server and returns it.
+  Future<double> refreshBalance() async {
+    final user = await UserStorage.getUser();
+    if (user == null || user.id == null) {
+      return balance.value;
+    }
+    await fetchWalletBalance(user.id.toString());
+    return balance.value;
+  }
+
   Future<void> fetchWalletBalance(String userId) async {
     try {
       log("🔹 Fetching wallet balance for $userId...");
@@ -85,8 +104,10 @@ class WalletController extends GetxController {
       log("🔸 fetchTransactions response: $response");
 
       if (response['status']?.toString() == '1') {
-        final data = response['data'] as List;
+        final rawData = response['data'];
+        final data = rawData is List ? rawData : <dynamic>[];
         transactions.value = data
+            .whereType<Map<String, dynamic>>()
             .map((e) => TransactionModel.fromJson(e))
             .toList();
         log("✅ Transactions updated. Count: ${transactions.length}");
@@ -119,7 +140,7 @@ class WalletController extends GetxController {
 
       final body = {
         "user_id": user.id.toString(),
-        "amount": amount.toString(),
+        "amount": AmountHelper.formatForApi(amount),
         "order_id": orderId,
         "payment_id": paymentId,
         "signature": signature,
@@ -132,12 +153,12 @@ class WalletController extends GetxController {
       log("🔸 addMoneyToWallet response: $response");
 
       if (response['status']?.toString() == '1') {
-        await fetchWalletBalance(user.id.toString());
-        await fetchTransactions(user.id.toString());
+        await fetchWalletData();
         log("✅ Money added successfully to wallet");
         return true;
       } else {
-        errorMessage.value = response['message'] ?? 'Failed to add money';
+        errorMessage.value =
+            response['message']?.toString() ?? 'Failed to add money';
         log("❌ Failed to add money: ${response['message']}");
         return false;
       }

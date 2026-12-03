@@ -3,6 +3,7 @@ import '../services/api_service.dart';
 import '../services/user_storage.dart';
 import '../data/models/user_model.dart';
 import '../data/models/lab_test_model.dart';
+import '../utils/amount_helper.dart';
 
 class LabTestController extends GetxController {
   var labTests = <LabTest>[].obs;
@@ -81,9 +82,10 @@ class LabTestController extends GetxController {
         return false;
       }
 
+      final parsedAmount = AmountHelper.parse(amount);
       final response = await ApiService.postRequest('confirm-order', {
         "order_id": orderId,
-        "amount": amount,
+        "amount": AmountHelper.formatForApi(parsedAmount),
         "user_id": user.id.toString(),
       });
 

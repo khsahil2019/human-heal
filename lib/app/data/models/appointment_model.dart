@@ -46,17 +46,27 @@ class Appointment {
   });
 
   factory Appointment.fromJson(Map<String, dynamic> json) {
+    final userDetailMap = json['user_detail'] is Map<String, dynamic>
+        ? json['user_detail'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    final doctorDetailMap = json['doctor_detail'] is Map<String, dynamic>
+        ? json['doctor_detail'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    final hospitalMap = json['hospital_id'] is Map<String, dynamic>
+        ? json['hospital_id'] as Map<String, dynamic>
+        : <String, dynamic>{};
+
     return Appointment(
       id: parseInt(json['id']),
-      userDetail: UserDetail.fromJson(json['user_detail']),
-      doctorDetail: DoctorDetail.fromJson(json['doctor_detail']),
-      hospitalId: Hospital.fromJson(json['hospital_id']),
-      name: json['name'].toString(),
-      email: json['email'].toString(),
-      mobile: json['mobile'].toString(),
-      date: json['date'].toString(),
-      comment: json['comment'].toString(),
-      status: json['status'].toString(),
+      userDetail: UserDetail.fromJson(userDetailMap),
+      doctorDetail: DoctorDetail.fromJson(doctorDetailMap),
+      hospitalId: Hospital.fromJson(hospitalMap),
+      name: _parseString(json['name']),
+      email: _parseString(json['email']),
+      mobile: _parseString(json['mobile']),
+      date: _parseString(json['date']),
+      comment: _parseString(json['comment']),
+      status: _parseString(json['status']),
     );
   }
 }
@@ -99,20 +109,20 @@ class UserDetail {
   factory UserDetail.fromJson(Map<String, dynamic> json) {
     return UserDetail(
       id: parseInt(json['id']),
-      name: json['name'].toString(),
-      email: json['email'].toString(),
-      mobile: json['mobile'].toString(),
-      token: json['token'].toString(),
-      profilePicture: json['profile_picture'].toString(),
-      gender: json['gender'].toString(),
-      dob: json['dob'].toString(),
+      name: _parseString(json['name']),
+      email: _parseString(json['email']),
+      mobile: _parseString(json['mobile']),
+      token: _parseString(json['token']),
+      profilePicture: _parseString(json['profile_picture']),
+      gender: _parseString(json['gender']),
+      dob: _parseString(json['dob']),
       height: parseInt(json['height']),
       weight: parseInt(json['weight']),
-      bloodGroup: json['blood_group'].toString(),
-      address: json['address'].toString(),
-      state: json['state'].toString(),
-      city: json['city'].toString(),
-      pincode: json['pincode'].toString(),
+      bloodGroup: _parseString(json['blood_group']),
+      address: _parseString(json['address']),
+      state: _parseString(json['state']),
+      city: _parseString(json['city']),
+      pincode: _parseString(json['pincode']),
     );
   }
 }
@@ -142,15 +152,15 @@ class DoctorDetail {
 
   factory DoctorDetail.fromJson(Map<String, dynamic> json) {
     return DoctorDetail(
-      name: json['name'].toString(),
-      email: json['email'].toString(),
-      phone: json['phone'].toString(),
-      gender: json['gender'].toString(),
-      specialization: json['specialization'].toString(),
-      qualification: json['qualification'].toString(),
+      name: _parseString(json['name']),
+      email: _parseString(json['email']),
+      phone: _parseString(json['phone']),
+      gender: _parseString(json['gender']),
+      specialization: _parseString(json['specialization']),
+      qualification: _parseString(json['qualification']),
       experience: parseInt(json['experience']),
-      image: json['image'].toString(),
-      fees: json['fees']?.toString() ?? '0', // ✅ added
+      image: _parseString(json['image']),
+      fees: _parseString(json['fees'], defaultValue: '0'), // ✅ added
     );
   }
 }
@@ -168,11 +178,17 @@ class Hospital {
 
   factory Hospital.fromJson(Map<String, dynamic> json) {
     return Hospital(
-      name: json['name'].toString(),
-      description: json['description'].toString(),
-      image: json['image'].toString(),
+      name: _parseString(json['name']),
+      description: _parseString(json['description']),
+      image: _parseString(json['image']),
     );
   }
+}
+
+/// Helper to safely parse String values from dynamic JSON fields
+String _parseString(dynamic value, {String defaultValue = ''}) {
+  if (value == null) return defaultValue;
+  return value.toString();
 }
 
 /// Helper to safely parse int values from dynamic JSON fields

@@ -24,12 +24,14 @@ class ReferralController extends GetxController {
         safeSnackbar(
           'Error',
           response['message'] ?? 'Failed to load doctors',
+          isError: true,
         );
       }
     } catch (e) {
       safeSnackbar(
         'Error',
         'Failed to load doctors',
+        isError: true,
       );
     } finally {
       isLoadingDoctors.value = false;
@@ -62,6 +64,7 @@ class ReferralController extends GetxController {
         safeSnackbar(
           'Success',
           response['message'] ?? 'We will contact you soon.',
+          isError: false,
         );
         Get.offAllNamed('/login');
         return true;
@@ -69,6 +72,7 @@ class ReferralController extends GetxController {
         safeSnackbar(
           'Error',
           response['message'] ?? 'Submission failed',
+          isError: true,
         );
         return false;
       }
@@ -76,6 +80,7 @@ class ReferralController extends GetxController {
       safeSnackbar(
         'Error',
         'Failed to submit referral',
+        isError: true,
       );
       return false;
     } finally {

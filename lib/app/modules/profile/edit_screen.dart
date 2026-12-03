@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
 import 'package:intl/intl.dart';
 import 'package:human_heal/app/controllers/profile_controller.dart';
 import 'package:image_picker/image_picker.dart';
@@ -140,14 +141,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
       if (!success) {
         Get.back();
-        Get.snackbar(
+        safeSnackbar(
           "Error",
           profileController.errorMessage.value.isNotEmpty
               ? profileController.errorMessage.value
               : "Failed to upload profile image",
-          snackPosition: SnackPosition.BOTTOM,
-          // backgroundColor: Colors.red.shade600,
-          // colorText: Colors.white,
+          isError: true,
         );
         return;
       }
@@ -182,23 +181,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     Get.back();
 
     if (success) {
-      Get.snackbar(
+      safeSnackbar(
         "Success",
         "Profile updated successfully",
-        snackPosition: SnackPosition.BOTTOM,
-        // backgroundColor: Colors.green.shade600,
-        // colorText: Colors.white,
+        isError: false,
       );
-      Navigator.pop(context);
+      if (mounted) {
+        Navigator.pop(context);
+      }
     } else {
-      Get.snackbar(
+      safeSnackbar(
         "Error",
         profileController.errorMessage.value.isNotEmpty
             ? profileController.errorMessage.value
             : "Failed to update profile",
-        snackPosition: SnackPosition.BOTTOM,
-        // backgroundColor: Colors.red.shade600,
-        // colorText: Colors.white,
+        isError: true,
       );
     }
   }

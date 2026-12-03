@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 import '../services/api_service.dart';
 import '../services/user_storage.dart';
 import '../data/models/doctor_model.dart';
+import '../utils/amount_helper.dart';
 
 class DoctorController extends GetxController {
   var doctors = <Doctor>[].obs;
@@ -80,7 +81,7 @@ class DoctorController extends GetxController {
     final body = {
       'appointment_id': appointmentId.toString(),
       'user_id': user.id.toString(),
-      'amount': amount.toString(),
+      'amount': AmountHelper.formatForApi(amount),
     };
 
     final response = await ApiService.postRequest('confirm-appointment', body);

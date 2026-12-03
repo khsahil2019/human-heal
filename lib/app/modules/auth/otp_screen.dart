@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/controllers/password_controller.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
 import 'reset_password_screen.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
@@ -80,10 +81,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   Future<void> _submitOtp() async {
     final otp = _controllers.map((c) => c.text.trim()).join();
     if (otp.length != 4 || otp.contains(RegExp(r'\D'))) {
-      Get.snackbar(
+      safeSnackbar(
         "Error",
         "Please enter a valid 4-digit OTP",
-        snackPosition: SnackPosition.BOTTOM,
+        isError: true,
       );
       return;
     }
@@ -91,10 +92,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     await passwordController.verifyOtp(otp);
 
     if (passwordController.errorMessage.isNotEmpty) {
-      Get.snackbar(
+      safeSnackbar(
         "Error",
         passwordController.errorMessage.value,
-        snackPosition: SnackPosition.BOTTOM,
+        isError: true,
       );
     } else if (passwordController.successMessage.isNotEmpty) {
       Navigator.pushReplacement(

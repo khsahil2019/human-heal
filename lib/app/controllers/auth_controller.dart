@@ -5,6 +5,7 @@ import 'package:human_heal/app/controllers/main_controller.dart';
 import 'package:human_heal/app/data/models/user_model.dart';
 import 'package:human_heal/app/routes/app_routes.dart';
 import 'package:human_heal/app/services/api_service.dart';
+import 'package:human_heal/app/services/session_helper.dart';
 import 'package:human_heal/app/services/token_storage.dart';
 import 'package:human_heal/app/services/user_storage.dart';
 import 'package:human_heal/app/utils/snackbar_helper.dart';
@@ -14,6 +15,7 @@ class AuthController extends GetxController {
   var isLoading = false.obs;
   var isPasswordHidden = true.obs;
   var isConfirmPasswordHidden = true.obs;
+  var loginError = ''.obs;
 
   // Change password loading observable
   var isChangePasswordLoading = false.obs;
@@ -60,9 +62,12 @@ class AuthController extends GetxController {
   Future<void> login() async {
     final email = emailController.text.trim();
     final password = passwordController.text.trim();
+    loginError.value = '';
 
     if (email.isEmpty || password.isEmpty) {
-      safeSnackbar("Error", "Please enter email and password");
+      const msg = "Please enter both email and password.";
+      loginError.value = msg;
+      safeSnackbar("Missing Details", msg, isError: true);
       return;
     }
 
@@ -99,15 +104,22 @@ class AuthController extends GetxController {
           );
           await UserStorage.saveUser(user);
 
+          loginError.value = '';
           safeSnackbar(
-            "Success",
+            "Welcome Back",
             response["message"]?.toString() ?? "Login successful",
+            isError: false,
           );
 
           Future.delayed(const Duration(milliseconds: 500), () {
             Get.offAllNamed(AppRoutes.MAIN);
           });
         } else {
+          safeSnackbar(
+            "Verification Required",
+            "Please verify the OTP sent to your mobile number.",
+            isError: false,
+          );
           // Navigate to OTP verification
           Future.delayed(const Duration(milliseconds: 300), () {
             Get.toNamed(
@@ -122,13 +134,17 @@ class AuthController extends GetxController {
           });
         }
       } else {
-        safeSnackbar(
-          "Login Failed",
-          response["message"]?.toString() ?? "Invalid credentials",
+        final msg = formatFriendlyMessage(
+          response["message"]?.toString() ??
+              "Incorrect email or password. Please try again.",
         );
+        loginError.value = msg;
+        safeSnackbar("Login Failed", msg, isError: true);
       }
     } catch (e) {
-      safeSnackbar("Error", e.toString());
+      const msg = "Unable to connect. Please check your internet and try again.";
+      loginError.value = msg;
+      safeSnackbar("Connection Error", msg, isError: true);
     } finally {
       isLoading.value = false;
     }
@@ -148,12 +164,12 @@ class AuthController extends GetxController {
         mobile.isEmpty ||
         password.isEmpty ||
         confirmPassword.isEmpty) {
-      safeSnackbar("Error", "Please fill all fields");
+      safeSnackbar("Missing Details", "Please fill all required fields", isError: true);
       return;
     }
 
     if (password != confirmPassword) {
-      safeSnackbar("Error", "Passwords do not match");
+      safeSnackbar("Password Mismatch", "Passwords do not match", isError: true);
       return;
     }
 
@@ -179,6 +195,7 @@ class AuthController extends GetxController {
         safeSnackbar(
           "Success",
           response["message"]?.toString() ?? "Registration successful",
+          isError: false,
         );
 
         Future.delayed(const Duration(milliseconds: 500), () {
@@ -194,12 +211,13 @@ class AuthController extends GetxController {
         });
       } else {
         safeSnackbar(
-          "Error",
+          "Registration Failed",
           response["message"]?.toString() ?? "Registration failed",
+          isError: true,
         );
       }
     } catch (e) {
-      safeSnackbar("Error", e.toString());
+      safeSnackbar("Error", "Unable to complete registration. Please try again.", isError: true);
     } finally {
       isLoading.value = false;
     }
@@ -233,6 +251,7 @@ class AuthController extends GetxController {
         safeSnackbar(
           "Success",
           response['message']?.toString() ?? "Account verified successfully",
+          isError: false,
         );
 
         Future.delayed(const Duration(milliseconds: 500), () {
@@ -240,12 +259,13 @@ class AuthController extends GetxController {
         });
       } else {
         safeSnackbar(
-          "Error",
+          "Verification Failed",
           response['message']?.toString() ?? 'Invalid OTP',
+          isError: true,
         );
       }
     } catch (e) {
-      safeSnackbar("Error", "Failed to verify OTP: $e");
+      safeSnackbar("Error", "Failed to verify OTP. Please try again.", isError: true);
     } finally {
       isLoading.value = false;
     }
@@ -260,19 +280,21 @@ class AuthController extends GetxController {
         'user_id': userId.value,
       });
 
-      if (response['status'] == "1") {
+      if (response['status']?.toString() == "1") {
         safeSnackbar(
           "Success",
           response['message']?.toString() ?? 'OTP resent successfully',
+          isError: false,
         );
       } else {
         safeSnackbar(
           "Error",
           response['message']?.toString() ?? 'Failed to resend OTP',
+          isError: true,
         );
       }
     } catch (e) {
-      safeSnackbar("Error", "Error: $e");
+      safeSnackbar("Error", "Failed to resend OTP. Please try again.", isError: true);
     } finally {
       isLoading.value = false;
     }
@@ -283,23 +305,23 @@ class AuthController extends GetxController {
     if (currentPasswordController.text.isEmpty ||
         newPasswordController.text.isEmpty ||
         confirmPasswordChangeController.text.isEmpty) {
-      safeSnackbar("Error", "Please fill all password fields");
+      safeSnackbar("Missing Details", "Please fill all password fields", isError: true);
       return;
     }
 
     if (newPasswordController.text != confirmPasswordChangeController.text) {
-      safeSnackbar("Error", "New password and confirm password do not match");
+      safeSnackbar("Password Mismatch", "New password and confirm password do not match", isError: true);
       return;
     }
 
     if (currentPasswordController.text == newPasswordController.text) {
-      safeSnackbar("Error", "The new password must be different from the current password");
+      safeSnackbar("Invalid Password", "The new password must be different from the current password", isError: true);
       return;
     }
 
     final user = await UserStorage.getUser();
     if (user == null) {
-      safeSnackbar("Error", "User not logged in");
+      safeSnackbar("Session Error", "User not logged in", isError: true);
       return;
     }
 
@@ -317,6 +339,7 @@ class AuthController extends GetxController {
         safeSnackbar(
           "Success",
           response["message"]?.toString() ?? 'Password updated successfully',
+          isError: false,
         );
 
         currentPasswordController.clear();
@@ -330,20 +353,20 @@ class AuthController extends GetxController {
         });
       } else {
         safeSnackbar(
-          "Error",
+          "Password Update Failed",
           response["message"]?.toString() ?? 'Failed to update password',
+          isError: true,
         );
       }
     } catch (e) {
-      safeSnackbar("Error", e.toString());
+      safeSnackbar("Error", "Unable to update password. Please try again.", isError: true);
     } finally {
       isChangePasswordLoading.value = false;
     }
   }
 
   void handleUnauthorized() async {
-    await TokenStorage.clearToken();
-    await UserStorage.clearUser();
+    await clearSessionData();
 
     safeSnackbar(
       "Session Expired",
@@ -359,8 +382,16 @@ class AuthController extends GetxController {
 
   /// Logout method
   Future<void> logout() async {
-    await TokenStorage.clearToken();
-    await UserStorage.clearUser();
+    try {
+      final currentUser = await UserStorage.getUser();
+      if (currentUser != null && currentUser.id != null) {
+        await ApiService.postRequest("logout", {
+          "user_id": currentUser.id.toString(),
+        });
+      }
+    } catch (_) {}
+
+    await clearSessionData();
     clearSignupFields();
     clearLoginFields();
 

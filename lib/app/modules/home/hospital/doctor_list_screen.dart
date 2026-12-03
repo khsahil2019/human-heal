@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/modules/home/hospital/book_appointment.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/amount_helper.dart';
+import 'package:human_heal/app/utils/wallet_dialog_helper.dart';
 
 import '../../../controllers/doctor_controller.dart';
 import '../../../controllers/wallet_controller.dart';
@@ -24,6 +26,7 @@ class DoctorListScreen extends StatefulWidget {
 class _DoctorListScreenState extends State<DoctorListScreen> {
   final DoctorController doctorController = Get.put(DoctorController());
   late final WalletController walletController;
+  bool _isCheckingBalance = false;
 
   @override
   void initState() {
@@ -32,6 +35,7 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
         ? Get.find<WalletController>()
         : Get.put(WalletController());
     doctorController.fetchDoctors(hospitalId: widget.hospitalId);
+    walletController.fetchWalletData();
   }
 
   // Mask mobile to show only last 4 digits
@@ -101,7 +105,7 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
         return ListView.builder(
           itemCount: doctorController.doctors.length,
           padding: const EdgeInsets.all(16),
-          itemBuilder: (context, index) {
+          itemBuilder: (_, index) {
             Doctor doc = doctorController.doctors[index];
             return Container(
               margin: const EdgeInsets.only(bottom: 16),
@@ -243,36 +247,46 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
-                            onPressed: () {
-                              final feeStr = doc.fees
-                                  .replaceAll(RegExp(r'[₹,Rs.\s]'), '')
-                                  .trim();
-                              final fee = double.tryParse(feeStr) ?? 0.0;
-                              final walletBal = walletController.balance.value;
+                            onPressed: _isCheckingBalance
+                                ? null
+                                : () async {
+                                    setState(() => _isCheckingBalance = true);
+                                    try {
+                                      final fee = AmountHelper.parse(doc.fees);
+                                      final walletBal =
+                                          await walletController.refreshBalance();
 
-                              if (walletBal < fee) {
-                                Get.snackbar(
-                                  'Insufficient Balance',
-                                  'Your wallet balance is ₹${walletBal.toStringAsFixed(2)}, but booking requires ₹${fee.toStringAsFixed(2)}.',
-                                  snackPosition: SnackPosition.BOTTOM,
-                                  margin: const EdgeInsets.all(16),
-                                  duration: const Duration(seconds: 3),
-                                );
-                                return;
-                              }
+                                      if (!mounted) return;
 
-                              Get.to(
-                                () => BookAppointmentScreen(
-                                  doctorName: doc.name,
-                                  doctorImage: doc.image.isNotEmpty
-                                      ? doc.image
-                                      : "assets/imgs/human_heal_logo.jpg",
-                                  hospitalId: widget.hospitalId,
-                                  doctorId: doc.id,
-                                  doctorFees: doc.fees,
-                                ),
-                              );
-                            },
+                                      if (walletBal < fee) {
+                                        await showInsufficientBalanceDialog(
+                                          context,
+                                          walletBalance: walletBal,
+                                          requiredAmount: fee,
+                                        );
+                                        return;
+                                      }
+
+                                      await Get.to(
+                                        () => BookAppointmentScreen(
+                                          doctorName: doc.name,
+                                          doctorImage: doc.image.isNotEmpty
+                                              ? doc.image
+                                              : "assets/imgs/human_heal_logo.jpg",
+                                          hospitalId: widget.hospitalId,
+                                          doctorId: doc.id,
+                                          doctorFees: doc.fees,
+                                        ),
+                                      );
+                                      walletController.fetchWalletData();
+                                    } finally {
+                                      if (mounted) {
+                                        setState(
+                                          () => _isCheckingBalance = false,
+                                        );
+                                      }
+                                    }
+                                  },
                             icon: const Icon(
                               Icons.calendar_today,
                               color: Colors.white,

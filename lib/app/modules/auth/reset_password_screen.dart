@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/controllers/password_controller.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
 import 'package:human_heal/app/widgets/app_text_field.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
@@ -45,31 +46,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     );
 
     if (passwordController.errorMessage.isNotEmpty) {
-      // ScaffoldMessenger.of(context).showSnackBar(
-      //   SnackBar(
-      //     content: Text(passwordController.errorMessage.value),
-      //     backgroundColor: Colors.redAccent,
-      //   ),
-      // );
-      Get.snackbar(
+      safeSnackbar(
         "Error",
         passwordController.errorMessage.value,
-        snackPosition: SnackPosition.BOTTOM,
+        isError: true,
       );
     } else if (passwordController.successMessage.isNotEmpty) {
-      // ScaffoldMessenger.of(context).showSnackBar(
-      //   SnackBar(
-      //     content: Text(passwordController.successMessage.value),
-      //     backgroundColor: appColor.primaryColor,
-      //   ),
-      // );
-      Get.snackbar(
+      safeSnackbar(
         "Success",
         passwordController.successMessage.value,
-        snackPosition: SnackPosition.BOTTOM,
+        isError: false,
       );
-      // Navigate back after success
-      //   Navigator.pop(context);
     }
   }
 

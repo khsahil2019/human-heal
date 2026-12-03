@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:human_heal/app/services/api_service.dart';
+import 'package:human_heal/app/services/session_helper.dart';
 import 'package:human_heal/app/services/token_storage.dart';
 import 'package:human_heal/app/services/user_storage.dart';
 import 'package:human_heal/app/data/models/user_model.dart';
@@ -227,8 +228,7 @@ class ProfileController extends GetxController {
     } catch (e) {
       print("Logout API error: $e");
     } finally {
-      await TokenStorage.clearToken();
-      await UserStorage.clearUser();
+      await clearSessionData();
       Get.offAllNamed(AppRoutes.LOGIN);
     }
   }
@@ -249,8 +249,7 @@ class ProfileController extends GetxController {
       });
 
       if (response['status']?.toString() == "1") {
-        await TokenStorage.clearToken();
-        await UserStorage.clearUser();
+        await clearSessionData();
         Get.offAllNamed(AppRoutes.LOGIN);
         safeSnackbar(
           "Account Deleted",

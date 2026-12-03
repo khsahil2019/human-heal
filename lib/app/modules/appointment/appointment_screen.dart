@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/controllers/appointment_controller.dart';
 import 'package:human_heal/app/controllers/doctor_controller.dart';
+import 'package:human_heal/app/controllers/wallet_controller.dart';
 import 'package:human_heal/app/modules/appointment/appointment_detail_screen.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/amount_helper.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
+import 'package:human_heal/app/utils/wallet_dialog_helper.dart';
 
 class AppointmentTab extends StatefulWidget {
   const AppointmentTab({super.key});
@@ -13,16 +17,19 @@ class AppointmentTab extends StatefulWidget {
 }
 
 class _AppointmentTabState extends State<AppointmentTab> {
-  final DoctorController doctorController = Get.put(
-    DoctorController(),
-    permanent: true,
-  );
-  final AppointmentController appointmentController = Get.put(
-    AppointmentController(),
-    permanent: true,
-  );
+  final DoctorController doctorController = Get.isRegistered<DoctorController>()
+      ? Get.find<DoctorController>()
+      : Get.put(DoctorController());
+  final AppointmentController appointmentController =
+      Get.isRegistered<AppointmentController>()
+          ? Get.find<AppointmentController>()
+          : Get.put(AppointmentController());
+  final WalletController walletController = Get.isRegistered<WalletController>()
+      ? Get.find<WalletController>()
+      : Get.put(WalletController());
 
   String selectedStatus = '';
+  int? _retryingAppointmentId;
 
   final List<String> statuses = [
     '', // All
@@ -151,7 +158,7 @@ class _AppointmentTabState extends State<AppointmentTab> {
                   : ListView.builder(
                       padding: const EdgeInsets.all(16),
                       itemCount: filteredAppointments.length,
-                      itemBuilder: (context, index) {
+                      itemBuilder: (_, index) {
                         final appt = filteredAppointments[index];
                         return GestureDetector(
                           onTap: () {
@@ -294,46 +301,98 @@ class _AppointmentTabState extends State<AppointmentTab> {
                                                       BorderRadius.circular(12),
                                                 ),
                                               ),
-                                              onPressed: () async {
-                                                /// FIX: Removed `fees` (since not in model)
-                                                final confirmResponse =
-                                                    await doctorController
-                                                        .confirmAppointment(
-                                                          appointmentId:
-                                                              appt.id,
-                                                          amount:
-                                                              double.tryParse(
-                                                                appt
-                                                                    .doctorDetail
-                                                                    .fees,
-                                                              ) ??
-                                                              0, // TODO: replace with real fee
-                                                        );
+                                              onPressed:
+                                                  _retryingAppointmentId ==
+                                                      appt.id
+                                                  ? null
+                                                  : () async {
+                                                      setState(() {
+                                                        _retryingAppointmentId =
+                                                            appt.id;
+                                                      });
+                                                      try {
+                                                        final fee =
+                                                            AmountHelper.parse(
+                                                              appt
+                                                                  .doctorDetail
+                                                                  .fees,
+                                                            );
+                                                        final walletBal =
+                                                            await walletController
+                                                                .refreshBalance();
 
-                                                if (confirmResponse['status']
-                                                        ?.toString() ==
-                                                    '1') {
-                                                  Get.snackbar(
-                                                    "Success",
-                                                    "Payment confirmed successfully!",
-                                                  );
-                                                  appointmentController
-                                                      .fetchAppointments();
-                                                } else {
-                                                  Get.snackbar(
-                                                    "Payment Failed",
-                                                    confirmResponse['message'] ??
-                                                        "Error",
-                                                  );
-                                                }
-                                              },
-                                              child: const Text(
-                                                "Retry Payment",
-                                                style: TextStyle(
-                                                  color:
-                                                      appColor.backgroundLight,
-                                                ),
-                                              ),
+                                                        if (fee > 0 &&
+                                                            walletBal < fee) {
+                                                          if (!mounted) return;
+                                                          await showInsufficientBalanceDialog(
+                                                            context,
+                                                            walletBalance:
+                                                                walletBal,
+                                                            requiredAmount: fee,
+                                                          );
+                                                          return;
+                                                        }
+
+                                                        final confirmResponse =
+                                                            await doctorController
+                                                                .confirmAppointment(
+                                                                  appointmentId:
+                                                                      appt.id,
+                                                                  amount: fee,
+                                                                );
+
+                                                        await walletController
+                                                            .fetchWalletData();
+
+                                                        if (confirmResponse['status']
+                                                                ?.toString() ==
+                                                            '1') {
+                                                          safeSnackbar(
+                                                            "Success",
+                                                            confirmResponse['message']
+                                                                    ?.toString() ??
+                                                                "Payment confirmed successfully!",
+                                                          );
+                                                          appointmentController
+                                                              .fetchAppointments();
+                                                        } else {
+                                                          final msg =
+                                                              confirmResponse['message']
+                                                                  ?.toString() ??
+                                                              "Error";
+                                                          safeSnackbar(
+                                                            "Payment Failed",
+                                                            msg,
+                                                          );
+                                                        }
+                                                      } finally {
+                                                        if (mounted) {
+                                                          setState(() {
+                                                            _retryingAppointmentId =
+                                                                null;
+                                                          });
+                                                        }
+                                                      }
+                                                    },
+                                              child:
+                                                  _retryingAppointmentId ==
+                                                      appt.id
+                                                  ? const SizedBox(
+                                                      height: 18,
+                                                      width: 18,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color: Colors.white,
+                                                          ),
+                                                    )
+                                                  : const Text(
+                                                      "Retry Payment",
+                                                      style: TextStyle(
+                                                        color: appColor
+                                                            .backgroundLight,
+                                                      ),
+                                                    ),
                                             ),
                                           ),
                                         ],

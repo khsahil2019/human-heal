@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:human_heal/app/controllers/hospital_controller.dart';
+import 'package:human_heal/app/controllers/lab_order_controller.dart';
 import 'package:human_heal/app/controllers/lab_test_controller.dart';
 import 'package:human_heal/app/controllers/main_controller.dart';
 import 'package:human_heal/app/controllers/profile_controller.dart';
@@ -8,6 +9,9 @@ import 'package:human_heal/app/controllers/wallet_controller.dart';
 import 'package:human_heal/app/data/models/lab_test_model.dart';
 import 'package:human_heal/app/modules/home/hospital/doctor_list_screen.dart';
 import 'package:human_heal/app/theme/color/appcolor.dart';
+import 'package:human_heal/app/utils/amount_helper.dart';
+import 'package:human_heal/app/utils/snackbar_helper.dart';
+import 'package:human_heal/app/utils/wallet_dialog_helper.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
@@ -390,26 +394,21 @@ class _HomeTabState extends State<HomeTab> {
                         alignment: Alignment.bottomRight,
                         child: ElevatedButton(
                           onPressed: () async {
-                            final walletBal = walletController.balance.value;
-
-                            final priceStr =
-                                labTest?.price
-                                    ?.replaceAll(RegExp(r'[₹,]'), '')
-                                    .trim() ??
-                                '0';
-                            final price = double.tryParse(priceStr) ?? 0.0;
+                            final walletBal =
+                                await walletController.refreshBalance();
+                            final price = AmountHelper.parse(labTest.price);
 
                             if (walletBal < price) {
-                              Get.snackbar(
-                                'Insufficient Balance',
-                                'Your wallet balance is ₹$walletBal, which is less than the required ₹$price.',
-                                snackPosition: SnackPosition.BOTTOM,
-                                margin: const EdgeInsets.all(16),
-                                duration: const Duration(seconds: 3),
+                              if (!mounted) return;
+                              await showInsufficientBalanceDialog(
+                                context,
+                                walletBalance: walletBal,
+                                requiredAmount: price,
                               );
                               return;
                             }
 
+                            if (!mounted) return;
                             final confirm = await showDialog<bool>(
                               context: context,
                               builder: (context) => AlertDialog(
@@ -434,41 +433,33 @@ class _HomeTabState extends State<HomeTab> {
 
                             if (confirm == true) {
                               final orderId = await labTestController
-                                  .placeOrder(labTest!.id.toString());
+                                  .placeOrder(labTest.id.toString());
                               if (orderId != null) {
-                                final amount =
-                                    labTest.price?.replaceAll('₹', '').trim() ??
-                                    '0';
+                                final amount = AmountHelper.formatForApi(price);
                                 final confirmed = await labTestController
                                     .confirmOrder(
                                       orderId: orderId,
                                       amount: amount,
                                     );
+                                await walletController.fetchWalletData();
+                                if (Get.isRegistered<OrderListController>()) {
+                                  Get.find<OrderListController>().fetchOrders();
+                                }
                                 if (confirmed) {
-                                  await walletController.fetchWalletData();
-                                  Get.snackbar(
+                                  safeSnackbar(
                                     'Success',
                                     'Your order placed and confirmed successfully.',
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    margin: const EdgeInsets.all(16),
-                                    duration: const Duration(seconds: 3),
                                   );
                                 } else {
-                                  Get.snackbar(
+                                  safeSnackbar(
                                     'Error',
                                     labTestController.errorMessage.value,
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    margin: const EdgeInsets.all(16),
-                                    duration: const Duration(seconds: 3),
                                   );
                                 }
                               } else {
-                                Get.snackbar(
+                                safeSnackbar(
                                   'Error',
                                   labTestController.errorMessage.value,
-                                  snackPosition: SnackPosition.BOTTOM,
-                                  margin: const EdgeInsets.all(16),
-                                  duration: const Duration(seconds: 3),
                                 );
                               }
                             }
